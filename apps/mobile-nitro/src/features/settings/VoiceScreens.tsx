@@ -1072,7 +1072,10 @@ export function CloudVoiceScreen() {
   };
 
   const beginEdit = (provider: CloudSpeechProvider, enable: boolean) => {
-    const stored = serverConfig?.settings.cloudSpeechCredentials?.[provider];
+    const stored =
+      provider === "voxtype"
+        ? undefined
+        : serverConfig?.settings.cloudSpeechCredentials?.[provider];
     const ref =
       isSecretReference(stored) && sources.some((candidate) => candidate.id === stored.provider)
         ? stored
@@ -1144,23 +1147,26 @@ export function CloudVoiceScreen() {
             const label = CLOUD_SPEECH_LABELS[provider];
             const routed = provider === "openrouter";
             const key = saved[provider];
+            if (provider === "voxtype" && !key) return null;
             const isActive = active?.provider === provider;
             const description =
-              key === undefined
-                ? m(msg("Update the environment to use this provider"))
-                : isActive && routed
-                  ? canManage
-                    ? m(msg`${{ model: activeModel ?? "" }} · Tap to change model or key`)
-                    : m(msg`${{ model: activeModel ?? "" }} · Tap to change model`)
-                  : isActive && key && canManage
-                    ? m(msg("Tap to manage key"))
-                    : key
-                      ? routed
-                        ? m(msg("API key saved · choose a model to use it"))
-                        : m(msg("API key saved"))
-                      : canManage
-                        ? m(msg("Add an API key to use this provider"))
-                        : m(msg("Ask an environment administrator to add an API key"));
+              provider === "voxtype"
+                ? "VoxType · " + envLabel
+                : key === undefined
+                  ? m(msg("Update the environment to use this provider"))
+                  : isActive && routed
+                    ? canManage
+                      ? m(msg`${{ model: activeModel ?? "" }} · Tap to change model or key`)
+                      : m(msg`${{ model: activeModel ?? "" }} · Tap to change model`)
+                    : isActive && key && canManage
+                      ? m(msg("Tap to manage key"))
+                      : key
+                        ? routed
+                          ? m(msg("API key saved · choose a model to use it"))
+                          : m(msg("API key saved"))
+                        : canManage
+                          ? m(msg("Add an API key to use this provider"))
+                          : m(msg("Ask an environment administrator to add an API key"));
             return (
               <ChoiceRow
                 key={provider}
@@ -1178,7 +1184,7 @@ export function CloudVoiceScreen() {
                     return;
                   }
                   if (isActive) {
-                    if (canManage) beginEdit(provider, false);
+                    if (canManage && provider !== "voxtype") beginEdit(provider, false);
                     return;
                   }
                   void confirmAlert({
@@ -1213,7 +1219,8 @@ export function CloudVoiceScreen() {
   const catalog = AsyncResult.isSuccess(modelsResult) ? (modelsResult.value?.models ?? null) : null;
   const modelChosen = isModelId(model) && (catalog?.some((entry) => entry.id === model) ?? false);
   const modelChanged = model !== (activeModel ?? "");
-  const original = serverConfig?.settings.cloudSpeechCredentials?.[provider];
+  const original =
+    provider === "voxtype" ? undefined : serverConfig?.settings.cloudSpeechCredentials?.[provider];
   const keyChanged =
     credential !== undefined &&
     !(

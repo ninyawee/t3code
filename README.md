@@ -1,3 +1,15 @@
+## Thai dictation in this fork
+
+Build the server and clients from this fork. The upstream downloads below do not include these changes.
+
+1. On the server, verify that `voxtype --quiet transcribe sample.wav` works with a 16 kHz mono WAV. For mixed Thai and English, the tested configuration uses automatic language detection, ElevenLabs `scribe_v3` and a VoxType build with Paxa fallback (`paxa-transcribe-v1`).
+2. Set `T3_VOXTYPE_BIN` to the absolute path of the executable before starting the server. A private executable wrapper can load provider credentials and run `exec /absolute/path/to/voxtype "$@"`. Keep credentials outside the repository. The server uses the CLI's configuration independently of any running desktop daemon.
+3. On each device, open **Settings → Voice**, choose **VoxType** through that environment and confirm. Tap the microphone next to a custom question answer, speak, then stop and review the text before submitting. Multiple-choice questions that disallow custom answers have no microphone.
+
+The device sends audio to the selected server. VoxType may forward it to configured speech providers, including fallback services. Users with cloud dictation access to that server can use its VoxType account. Remove `T3_VOXTYPE_BIN` and restart the server to disable it.
+
+---
+
 <p align="center">
   <a href="https://t3.codes">
     <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />

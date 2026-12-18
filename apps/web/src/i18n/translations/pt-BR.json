@@ -5775,6 +5775,11 @@
   "5ce2e1997e265e92": "Este link aponta para um pull request que o T3 Code não consegue ler.",
   "7e2a2a42f64ae9aa": "Este link não tem prompt.",
   "a1c2c8fb58478ef7": "Este link aponta para um repositório que o T3 Code não consegue ler.",
+  "286ba9222844cbea": [
+    "Quando você para de gravar, ",
+    ["environment"],
+    " processa a gravação com o VoxType. Os serviços de voz configurados, inclusive os provedores alternativos, podem receber seu áudio."
+  ],
   "f6dd82054d2c8b75": [
     "Depois que você parar, ",
     ["environment"],

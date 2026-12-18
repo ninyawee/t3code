@@ -184,7 +184,8 @@ export function CloudVoiceConfiguration({
   const formId = useId();
   const prepared = Option.getOrNull(usePreparedConnection(id));
   const canUse = useEnvironmentScope(id, AuthOrchestrationOperateScope);
-  const canManage = useEnvironmentScope(id, AuthSettingsWriteScope);
+  const writable = useEnvironmentScope(id, AuthSettingsWriteScope);
+  const canManage = writable && provider !== "voxtype";
   const canUseReferences = useEnvironmentScope(id, AuthProvidersManageScope);
   const [presence, refresh] = useCloudRead(canUse ? prepared : null, getCloudSpeechKeys);
   const choice = useAudioChoice();
@@ -197,7 +198,10 @@ export function CloudVoiceConfiguration({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const saved = AsyncResult.isSuccess(presence) ? presence.value?.[provider] : undefined;
-  const existing = environment.serverConfig?.settings?.cloudSpeechCredentials?.[provider];
+  const existing =
+    provider === "voxtype"
+      ? undefined
+      : environment.serverConfig?.settings?.cloudSpeechCredentials?.[provider];
   const sources =
     canUseReferences &&
     hasFeatureFlag(environment.serverConfig, "secretProviders") &&
@@ -237,7 +241,11 @@ export function CloudVoiceConfiguration({
           environmentId: id,
           model: currentModel ?? DEFAULT_OPENROUTER_TRANSCRIPTION_MODEL,
         }
-      : { kind: "cloud", provider: provider as "openai" | "xai", environmentId: id };
+      : {
+          kind: "cloud",
+          provider: provider as Exclude<CloudSpeechProvider, "openrouter">,
+          environmentId: id,
+        };
   const enable = () => chooseAudioDestination(destination());
   const canSubmit = routed ? keyReady && (!active || keyChanged) : credential !== undefined;
 

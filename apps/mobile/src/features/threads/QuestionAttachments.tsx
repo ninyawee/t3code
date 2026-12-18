@@ -14,6 +14,12 @@ import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS, type UserInputQuestion } from "@t3t
 import { useAtomValue } from "@effect/atom-react";
 import { View, type TextInputInstance } from "react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  ComposerDictationButton,
+  ComposerDictationError,
+} from "../voice-input/ComposerDictationControl";
+import { useVoiceInputController } from "../voice-input/useVoiceInputController";
+import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPresentation";
 import { ComposerAttachmentButton } from "./ComposerAttachmentButton";
 import { ComposerAttachmentStrip } from "../../components/ComposerAttachmentStrip";
 import { useThreadSelection } from "../../state/use-thread-selection";
@@ -72,10 +78,9 @@ export function QuestionAttachments(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases keyboard ownership on unmount, since an unmounted native input never emits blur
   useEffect(() => () => releaseFocus(), []);
   // A controlled value makes Fabric rebuild the native text on every keystroke, which discards
-  // iOS's pending autocorrection. The input owns its text; the only outside write is an option
-  // selection clearing the draft.
+  // iOS's pending autocorrection. Remount only for a completed dictation.
   const inputRef = useRef<TextInputInstance>(null);
-  const [initialText] = useState(props.value);
+  const [revision, setRevision] = useState(0);
   const nativeText = useRef(props.value);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes an option selection's cleared draft into the uncontrolled native input
   useEffect(() => {
@@ -132,6 +137,31 @@ export function QuestionAttachments(props: {
       )
       .finally(preparation.finish);
   });
+  const selection = useRef({ start: props.value.length, end: props.value.length });
+  const voice = useVoiceInputController({
+    ownerKey: selectedThread
+      ? questionAttachmentDraftKey(
+          selectedThread.environmentId,
+          selectedThread.id,
+          props.requestId,
+          props.question.id,
+        )
+      : null,
+    label: props.question.header || props.question.question,
+    disabled: props.disabled,
+    readDraftMessage: () => nativeText.current,
+    selection: { start: props.value.length, end: props.value.length },
+    readSelection: () => selection.current,
+    onChangeSelection: (next) => {
+      selection.current = next;
+    },
+    onChangeDraftMessage: (text) => {
+      nativeText.current = text;
+      props.onChangeText(text);
+      setRevision((n) => n + 1);
+    },
+  });
+  const presentation = resolveVoiceComposerPresentation(voice.state, m);
   if (!selectedThread || props.question.allowCustomAnswer === false) return null;
   const { environmentId, id: threadId } = selectedThread;
   const capabilities = configs.get(environmentId)?.environment.capabilities;
@@ -164,14 +194,30 @@ export function QuestionAttachments(props: {
   };
   return (
     <View className="gap-2">
-      {canAttach ? (
-        <ComposerAttachmentButton
+      <View className="flex-row items-center gap-2">
+        {canAttach ? (
+          <ComposerAttachmentButton
+            disabled={props.disabled}
+            supportsFiles={capabilities.fileAttachments !== undefined}
+            onPickMedia={pick}
+            onPickFiles={() => pick("files")}
+          />
+        ) : null}
+        <ComposerDictationButton
+          state={voice.state}
+          statusLabel={presentation.statusLabel}
+          isAvailable={voice.isAvailable}
           disabled={props.disabled}
-          supportsFiles={capabilities.fileAttachments !== undefined}
-          onPickMedia={pick}
-          onPickFiles={() => pick("files")}
+          onStart={voice.start}
+          onStop={voice.stop}
+          onCancel={voice.cancel}
         />
-      ) : null}
+      </View>
+      <ComposerDictationError
+        error={voice.state.phase === "error" ? voice.state.error : null}
+        code={voice.state.errorCode}
+        onDismiss={voice.discard}
+      />
       <ComposerAttachmentStrip
         environmentId={environmentId}
         attachments={attachments}
@@ -199,10 +245,14 @@ export function QuestionAttachments(props: {
       <TextInputWrapper onPaste={paste}>
         <TextInput
           ref={inputRef}
-          defaultValue={initialText}
+          key={revision}
+          defaultValue={props.value}
+          onSelectionChange={({ nativeEvent }) => {
+            selection.current = nativeEvent.selection;
+          }}
           multiline={props.question.initialAnswer !== undefined}
           submitBehavior={props.question.initialAnswer !== undefined ? "newline" : undefined}
-          editable={!props.disabled}
+          editable={!props.disabled && !voice.freezesEditor}
           onChangeText={(text) => {
             nativeText.current = text;
             props.onChangeText(text);

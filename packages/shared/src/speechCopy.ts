@@ -8,6 +8,10 @@ export function cloudSpeechDisclosure(
   environment: string,
   resolve: M = mSource,
 ) {
+  if (provider === "voxtype")
+    return resolve(
+      msg`After you stop, ${{ environment }} processes your recording with VoxType. Its configured speech services, including fallback providers, may receive your audio.`,
+    );
   return provider === "openrouter"
     ? resolve(
         msg`After you stop, ${{ environment }} sends the recording to OpenRouter. OpenRouter chooses who runs your model. T3 requests zero data retention; your OpenRouter account may allow safety retention.`,

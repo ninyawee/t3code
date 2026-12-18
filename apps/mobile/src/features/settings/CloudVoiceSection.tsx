@@ -193,7 +193,10 @@ export function CloudVoiceSheet({ environment, active, onClose }: Props & { onCl
     }
   };
   const edit = (provider: CloudSpeechProvider, enable: boolean) => {
-    const stored = environment.serverConfig?.settings.cloudSpeechCredentials?.[provider];
+    const stored =
+      provider === "voxtype"
+        ? undefined
+        : environment.serverConfig?.settings.cloudSpeechCredentials?.[provider];
     const ref =
       isSecretReference(stored) && sources.some((candidate) => candidate.id === stored.provider)
         ? stored
@@ -261,6 +264,7 @@ export function CloudVoiceSheet({ environment, active, onClose }: Props & { onCl
               const label = CLOUD_SPEECH_LABELS[provider];
               const routed = provider === "openrouter";
               const key = saved[provider];
+              if (provider === "voxtype" && !key) return null;
               const isActive = active?.provider === provider;
               return (
                 <ListChoiceRow
@@ -273,20 +277,22 @@ export function CloudVoiceSheet({ environment, active, onClose }: Props & { onCl
                   separated={index > 0}
                   disabled={key === undefined || (!key && !canManage) || saving}
                   description={
-                    key === undefined
-                      ? gt`Update the environment to use this provider`
-                      : isActive && key && canManage
-                        ? gt`Tap to manage key`
-                        : key
-                          ? gt`API key saved`
-                          : canManage
-                            ? gt`Add an API key to use this provider`
-                            : gt`Ask an environment administrator to add an API key`
+                    provider === "voxtype"
+                      ? "VoxType · " + environment.label
+                      : key === undefined
+                        ? gt`Update the environment to use this provider`
+                        : isActive && key && canManage
+                          ? gt`Tap to manage key`
+                          : key
+                            ? gt`API key saved`
+                            : canManage
+                              ? gt`Add an API key to use this provider`
+                              : gt`Ask an environment administrator to add an API key`
                   }
                   onPress={() => {
                     if (!key) return edit(provider, true);
                     if (isActive) {
-                      if (canManage) edit(provider, false);
+                      if (canManage && provider !== "voxtype") edit(provider, false);
                       return;
                     }
                     Dialog.confirm({
@@ -338,7 +344,10 @@ export function CloudVoiceSheet({ environment, active, onClose }: Props & { onCl
     const disclosure = cloudSpeechDisclosure(provider, environment.label, messages);
     const key = saved[provider];
     const isActive = active?.provider === provider;
-    const original = environment.serverConfig?.settings.cloudSpeechCredentials?.[provider];
+    const original =
+      provider === "voxtype"
+        ? undefined
+        : environment.serverConfig?.settings.cloudSpeechCredentials?.[provider];
     const keyChanged =
       credential !== undefined &&
       !(

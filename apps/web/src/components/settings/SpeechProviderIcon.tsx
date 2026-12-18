@@ -16,7 +16,8 @@ export function SpeechProviderIcon({
 }) {
   if (provider === "off") return <VolumeXIcon aria-hidden className="size-4 shrink-0" />;
   if (provider === "system") return <Volume2Icon aria-hidden className="size-4 shrink-0" />;
-  if (provider === "local") return <CpuIcon aria-hidden className="size-4 shrink-0" />;
+  if (provider === "local" || provider === "voxtype")
+    return <CpuIcon aria-hidden className="size-4 shrink-0" />;
   if (provider === "openrouter")
     return <ProviderPackageIcon icon={openRouterIcon} aria-hidden className="size-4 shrink-0" />;
   if (provider === "elevenlabs")

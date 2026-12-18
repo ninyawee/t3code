@@ -425,3 +425,11 @@ it.effect(
     }).pipe(Effect.provide(cloudLayer), Effect.provideService(FetchHttpClient.Fetch, upstream));
   },
 );
+
+it("preserves Thai and English paragraphs without VoxType diagnostics", async () => {
+  const { parseVoxTypeOutput } = await import("./voxtype.ts");
+  const header = 'Loading audio file: "audio.wav"\r\nProcessing 16000 samples (1.00s)...\r\n';
+  expect(parseVoxTypeOutput(header + "\r\nสวัสดี T3\r\n\r\nภาษาไทย\r\n")).toBe("สวัสดี T3\n\nภาษาไทย");
+  expect(parseVoxTypeOutput(header + "No speech detected, skipping transcription.\n")).toBe("");
+  expect(parseVoxTypeOutput(header)).toBeUndefined();
+});

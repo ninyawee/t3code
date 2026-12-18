@@ -46,6 +46,8 @@ import { removeSpeechFillerWords } from "./fillerWords.ts";
 import { decodeSpeechPcm, SpeechInvalidAudioError } from "./SpeechService.ts";
 import { alignedWords, mp3Duration, type CharacterAlignment } from "./synthesisTimings.ts";
 
+import { makeVoxType } from "./voxtype.ts";
+
 const isSynthesisError = Schema.is(SpeechSynthesisError);
 
 const readSynthesisBody = Effect.fn("CloudSpeech.readSynthesisBody")(function* (
@@ -312,6 +314,7 @@ export const layer = Layer.effect(
     const resolver = yield* SecretResolver.SecretResolver;
     const http = yield* HttpClient.HttpClient;
     const scope = yield* Effect.scope;
+    const voxType = yield* makeVoxType;
     const credentials = settings.getSettings.pipe(
       Effect.map((value) => value.cloudSpeechCredentials),
     );
@@ -366,6 +369,7 @@ export const layer = Layer.effect(
         xai: Boolean(xai),
         openrouter: Boolean(openrouter),
         elevenlabs: Boolean(elevenlabs),
+        ...(voxType ? { voxtype: true } : {}),
       };
       // Warm the public ZDR catalog while the user records so stopping does not wait on a cold fetch.
       if (warm === "openrouter" && keys.openrouter) {
@@ -783,6 +787,7 @@ export const layer = Layer.effect(
       provider: CloudSpeechProvider,
       key: Redacted.Redacted<string> | SecretReference | null,
     ) {
+      if (provider === "voxtype") return;
       yield* settings.updateSettings({
         cloudSpeechCredentials: {
           [provider]: Redacted.isRedacted(key) ? Redacted.value(key) : (key ?? ""),
@@ -797,8 +802,6 @@ export const layer = Layer.effect(
         model?: string,
         encoding: SpeechAudioEncoding = "float32",
       ) {
-        const source = (yield* credentials)[provider];
-        if (!source) return yield* new CloudSpeechError({ provider, reason: "missing-key" });
         if (provider === "openrouter" && (!model || !isModelId(model)))
           return yield* new CloudSpeechError({ provider, reason: "model-unavailable" });
         // PCM16 goes straight into the WAV container without a Float32 widening round-trip.
@@ -818,6 +821,24 @@ export const layer = Layer.effect(
             }),
         });
         const language = effectiveSpeechLanguage(cloudSpeechLanguages, options.speechLanguage);
+        if (provider === "voxtype") {
+          if (!voxType) return yield* new CloudSpeechError({ provider, reason: "unavailable" });
+          const text = yield* voxType(encodeSpeechWav(wavInput)).pipe(
+            Effect.mapError(
+              (cause) => new CloudSpeechError({ provider, reason: "unavailable", cause }),
+            ),
+          );
+          if (text === undefined)
+            return yield* new CloudSpeechError({ provider, reason: "unavailable" });
+          const corrected = applySpeechAliases(text, options.speechCustomWords);
+          return (
+            options.speechRemoveFillerWords
+              ? removeSpeechFillerWords(corrected, language, options.speechCorrectionWord)
+              : corrected
+          ).trim();
+        }
+        const source = (yield* credentials)[provider];
+        if (!source) return yield* new CloudSpeechError({ provider, reason: "missing-key" });
         if (provider === "openrouter" && !(yield* models).some((entry) => entry.id === model))
           return yield* new CloudSpeechError({ provider, reason: "model-unavailable" });
         const key = yield* resolveKey(

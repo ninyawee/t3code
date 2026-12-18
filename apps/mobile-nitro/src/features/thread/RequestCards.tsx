@@ -18,6 +18,10 @@ import {
 } from "@t3tools/contracts";
 import { msg, plural, part as gtPart } from "gt-i18n";
 import { isLiquidGlassSupported } from "nitro-ui-glass";
+import { appAtomRegistry } from "../../state/registry.ts";
+import { useDictation } from "./dictation.ts";
+import { useGlobalVoiceInput } from "../voice/voiceSession.ts";
+import { resolveVoiceComposerPresentation } from "../voice/voiceInputPresentation.ts";
 import { useState } from "react";
 import { ScrollView, ScrollViewContent, Text, TextInput, View } from "nitro-ui-renderer";
 
@@ -340,7 +344,12 @@ export function PendingUserInputCard(props: {
   const responding = useAtomValue(respondingRequestsAtom)[request.requestId] === true;
   const answers = buildPendingUserInputAnswers(request.questions, drafts);
   const canRespond = request.responseCapability !== "not_resumable";
-  const disabled = !canRespond || responding;
+  const voice = useGlobalVoiceInput();
+  const ownerPrefix =
+    JSON.stringify([props.threadRef.environmentId, props.threadRef.threadId, request.requestId]) +
+    "/";
+  const dictating = voice.isBusy && voice.ownerKey?.startsWith(ownerPrefix) === true;
+  const disabled = !canRespond || responding || dictating;
   const stop = props.onStop ? (
     <View
       layout={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
@@ -496,28 +505,14 @@ export function PendingUserInputCard(props: {
                   })}
                 </GroupedSection>
                 {question.allowCustomAnswer !== false ? (
-                  <TextInput
-                    multiline
-                    defaultValue={draft?.customAnswer ?? ""}
-                    placeholder={m(msg("Or type a custom answer"))}
-                    onTextChanged={(change) =>
-                      setUserInputCustomAnswer(props.threadRef, request, question, change.text)
-                    }
-                    layout={{
-                      minHeight: 48,
-                      maxHeight: 140,
-                      height: undefined,
-                      paddingLeft: 14,
-                      paddingRight: 14,
-                      paddingTop: 12,
-                      paddingBottom: 12,
-                      borderWidth: 1,
-                    }}
-                    style={{
-                      background: theme.inputBackground,
-                      cornerRadius: 16,
-                      borderColor: theme.inputBorder,
-                    }}
+                  <QuestionAnswer
+                    key={ownerPrefix + question.id}
+                    ownerKey={ownerPrefix + question.id}
+                    threadRef={props.threadRef}
+                    request={request}
+                    question={question}
+                    text={draft?.customAnswer ?? ""}
+                    disabled={disabled}
                   />
                 ) : null}
               </View>
@@ -554,7 +549,7 @@ export function PendingUserInputCard(props: {
           label={m(msg("Dismiss without answering"))}
           tone="text"
           fullWidth
-          disabled={responding}
+          disabled={responding || dictating}
           onPress={() => void dismissUserInput(props.threadRef, request)}
         />
       ) : null}
@@ -589,6 +584,89 @@ function ScreenBoundCard(props: { readonly children: React.ReactNode }) {
       style={{ background: theme.cardAlt, cornerRadius: 20, borderColor: theme.border }}
     >
       {props.children}
+    </View>
+  );
+}
+
+function QuestionAnswer(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly request: ThreadPendingUserInput;
+  readonly question: ThreadPendingUserInput["questions"][number];
+  readonly text: string;
+  readonly ownerKey: string;
+  readonly disabled: boolean;
+}) {
+  const { request, question, ownerKey } = props;
+  const m = useMessages();
+  const theme = useTheme();
+  const [revision, setRevision] = useState(0);
+  const voice = useDictation({
+    ownerKey,
+    disabled: props.disabled,
+    label: question.header || question.question,
+    recordingHandler: null,
+    readDraft: () => {
+      const text =
+        userInputDrafts(appAtomRegistry.get(userInputDraftsAtom), props.threadRef, request)[
+          question.id
+        ]?.customAnswer ?? "";
+      return { ownerKey, text, selection: { start: text.length, end: text.length } };
+    },
+    commitDraft: (text) => {
+      setUserInputCustomAnswer(props.threadRef, request, question, text);
+      setRevision((n) => n + 1);
+    },
+  });
+  const presentation = resolveVoiceComposerPresentation(voice.state, m);
+  return (
+    <View layout={{ gap: 6 }}>
+      <TextInput
+        key={revision}
+        multiline
+        defaultValue={props.text}
+        placeholder={m(msg("Or type a custom answer"))}
+        onTextChanged={(change) =>
+          setUserInputCustomAnswer(props.threadRef, request, question, change.text)
+        }
+        layout={{
+          minHeight: 48,
+          maxHeight: 140,
+          height: undefined,
+          paddingLeft: 14,
+          paddingRight: 14,
+          paddingTop: 12,
+          paddingBottom: 12,
+          borderWidth: 1,
+        }}
+        style={{
+          background: theme.inputBackground,
+          cornerRadius: 16,
+          borderColor: theme.inputBorder,
+        }}
+      />
+      {voice.isAvailable || presentation.statusLabel ? (
+        <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          {presentation.statusLabel ? (
+            <View layout={{ flex: 1 }}>
+              <Text color={theme.secondary}>{presentation.statusLabel}</Text>
+            </View>
+          ) : null}
+          {presentation.leadingAction ? (
+            <Button compact label={m(msg("Cancel"))} onPress={voice.cancel} />
+          ) : null}
+          {presentation.confirmationEnabled ? (
+            <Button compact label={m(msg("Done"))} onPress={voice.stop} />
+          ) : presentation.trailingAction === "mic" && voice.isAvailable ? (
+            <Button
+              compact
+              icon="mic.fill"
+              label={m(msg("Start dictation"))}
+              disabled={props.disabled}
+              onPress={voice.start}
+            />
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
