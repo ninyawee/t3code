@@ -42,7 +42,10 @@ Deployment and Clerk configuration live in the [Connect setup runbook](../operat
   routes, bounded in size, and times out inside the relay's webhook and mint budgets. A token
   naming a key discovery has not produced is "not yet", never "forged": webhooks get a retryable
   503 so the relay redelivers with the delivery id intact, and health and mint requests get a 500
-  instead of a 401.
+  instead of a 401. The offline inbox signs each held webhook again when it sends it
+  ([`deliveryProof.ts`](../../infra/relay/src/hooks/deliveryProof.ts)), because the inbox delivers
+  in order and a proof from a retired key would be refused with 503 on every attempt, blocking every
+  later webhook for that environment until the inbox expires it.
 - **A stolen mint key forges tokens until environments retire it.** Its holder can sign tokens and
   manifests, but environments fetch manifests only from the relay URL. Publishing a manifest that
   drops the stolen key, signed by it, and switching signing to the successor retires it on each
